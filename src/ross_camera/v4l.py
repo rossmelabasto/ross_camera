@@ -26,6 +26,7 @@ LABELS = {
     "zoom_absolute": "Zoom",
     "focus_absolute": "Enfoque",
     "focus_automatic_continuous": "Enfoque automático",
+    "auto_exposure": "Exposición automática",
     "exposure_time_absolute": "Exposición",
     "exposure_dynamic_framerate": "Bajar FPS con poca luz",
 }
@@ -43,7 +44,7 @@ def _run(args: list[str]) -> str:
 @dataclass
 class Control:
     name: str
-    kind: str            # "int" | "bool"
+    kind: str            # "int" | "bool" | "autoexp" (the auto_exposure menu, shown as a switch)
     minimum: int = 0
     maximum: int = 1
     step: int = 1
@@ -58,7 +59,7 @@ class Control:
 
 def list_controls(device: str) -> list[Control]:
     found: dict[str, Control] = {}
-    pattern = re.compile(r"^\s*(\w+)\s+0x[0-9a-f]+\s+\((int|bool)\)\s*:\s*(.*)$")
+    pattern = re.compile(r"^\s*(\w+)\s+0x[0-9a-f]+\s+\((int|bool|menu)\)\s*:\s*(.*)$")
     for line in _run(["v4l2-ctl", "-d", device, "-l"]).splitlines():
         m = pattern.match(line)
         if not m or m.group(1) not in LABELS:
@@ -68,6 +69,13 @@ def list_controls(device: str) -> list[Control]:
         flags = rest.split("flags=")[-1] if "flags=" in rest else ""
         if "read-only" in flags:
             continue
+        if kind == "menu":
+            # V4L2 "auto_exposure" is a menu: 1 = manual, 3 = aperture priority (automatic).
+            # We show it as a plain on/off switch; other menus are not exposed.
+            if name != "auto_exposure":
+                continue
+            found[name] = Control(name=name, kind="autoexp", value=int(kv.get("value", 3)))
+            continue
         found[name] = Control(
             name=name, kind=kind,
             minimum=int(kv.get("min", 0)), maximum=int(kv.get("max", 1)),
@@ -76,6 +84,9 @@ def list_controls(device: str) -> list[Control]:
             inactive="inactive" in flags,
         )
     return [found[n] for n in ORDER if n in found]
+
+
+AUTO_EXPOSURE_ON, AUTO_EXPOSURE_OFF = 3, 1
 
 
 def set_control(device: str, name: str, value: int) -> None:

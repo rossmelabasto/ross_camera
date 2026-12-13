@@ -477,9 +477,9 @@ class MainWindow(Adw.ApplicationWindow):
             self.adjust_group.remove(w)
         self._controls_widgets.clear()
         for ctl in v4l.list_controls(self.cfg.device):
-            if ctl.kind == "bool":
+            if ctl.kind in ("bool", "autoexp"):
                 row = Adw.SwitchRow(title=ctl.label)
-                row.set_active(bool(ctl.value))
+                row.set_active(ctl.value == v4l.AUTO_EXPOSURE_ON if ctl.kind == "autoexp" else bool(ctl.value))
                 row.connect("notify::active", self._on_ctl_bool, ctl.name)
             else:
                 row = Adw.ActionRow(title=ctl.label)
@@ -534,7 +534,11 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_ctl_bool(self, row: Adw.SwitchRow, _p, name: str) -> None:
         if self._populating:
             return
-        v4l.set_control(self.cfg.device, name, int(row.get_active()))
+        if name == "auto_exposure":
+            v4l.set_control(self.cfg.device, name,
+                            v4l.AUTO_EXPOSURE_ON if row.get_active() else v4l.AUTO_EXPOSURE_OFF)
+        else:
+            v4l.set_control(self.cfg.device, name, int(row.get_active()))
         if name == "exposure_dynamic_framerate":
             self.cfg.keep_fps = not row.get_active()      # remember the choice
             self.cfg.save()
