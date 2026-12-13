@@ -49,24 +49,26 @@ window.rosscam { background: $bg; color: $fg; font-family: "Inter", system-ui, s
 .bar {
   background: alpha($bg, 0.62);
   border-radius: ${lg}px;
-  padding: 8px 14px;
+  padding: 10px 18px;
   border: 1px solid alpha($fg, 0.08);
 }
 .bar button, .chip {
   background: transparent; color: $fg; box-shadow: none; border: none;
-  min-width: 40px; min-height: 40px; border-radius: 999px; padding: 0 10px;
+  min-width: 52px; min-height: 52px; border-radius: 999px; padding: 0 12px;
   transition: background 120ms, color 120ms;
 }
+/* Icons: GTK's default is 16px, too small for a big window. */
+.bar button image, .bar togglebutton image { -gtk-icon-size: 26px; }
 .bar button:hover { background: alpha($fg, 0.12); }
 .bar button.on { color: $accent; background: alpha($accent, 0.16); }
-.bar .timer-label { font-family: "Chakra Petch", "JetBrains Mono", monospace; font-weight: 600; }
+.bar .timer-label { font-size: 15px; font-family: "Chakra Petch", "JetBrains Mono", monospace; font-weight: 600; }
 .bar .seg { background: alpha($fg, 0.06); border-radius: 999px; padding: 2px; }
-.bar .seg button { min-width: 36px; min-height: 32px; }
+.bar .seg button { min-width: 48px; min-height: 40px; }
 .bar .seg button:checked { background: $accent; color: $accent_ink; }
 
 /* Shutter: lima ring; red square while recording. */
 .bar button.shutter {
-  min-width: 64px; min-height: 64px; padding: 0; border-radius: 999px;
+  min-width: 76px; min-height: 76px; padding: 0; border-radius: 999px;
   background: $accent;
   border: 4px solid $fg;
   box-shadow: inset 0 0 0 5px $bg;
@@ -78,12 +80,13 @@ window.rosscam { background: $bg; color: $fg; font-family: "Inter", system-ui, s
 
 .topbtn {
   background: alpha($bg, 0.62); color: $fg; border-radius: 999px;
-  min-width: 36px; min-height: 36px; box-shadow: none; border: none; padding: 0;
+  min-width: 44px; min-height: 44px; box-shadow: none; border: none; padding: 0;
 }
+.topbtn image { -gtk-icon-size: 22px; }
 .topbtn:hover { background: alpha($bg, 0.85); }
 .pill {
   background: alpha($bg, 0.62); border-radius: 999px; padding: 4px 12px;
-  color: $fg; font-size: 12px;
+  color: $fg; font-size: 14px;
 }
 .pill.rec { color: $danger; font-family: "Chakra Petch", "JetBrains Mono", monospace; font-weight: 700; }
 
