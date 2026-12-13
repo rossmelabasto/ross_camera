@@ -141,6 +141,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.overlay.add_overlay(self.bar_revealer)
         self._show_controls()
 
+        self._size_class = ""
+        self.overlay.add_tick_callback(self._on_tick)
+
         # Everything exists now: fill the widgets from the saved config.
         self._sync_rows()
         self._fill_gallery()
@@ -201,19 +204,16 @@ class MainWindow(Adw.ApplicationWindow):
         self.btn_float.set_visible(bool(os.environ.get("NIRI_SOCKET")))   # only meaningful under niri
         bar.append(self.btn_float)
 
-        # Labelled on purpose: a lone sidebar icon was not obvious as "switch mode".
-        modes = Gtk.Box(valign=Gtk.Align.CENTER)
-        modes.add_css_class("seg")
-        self.tg_window = Gtk.ToggleButton(label="Ventana", tooltip_text="Solo la imagen (Tab)")
-        self.tg_full = Gtk.ToggleButton(label="Completo", tooltip_text="Con panel lateral (Tab)",
-                                        group=self.tg_window)
-        for t in (self.tg_window, self.tg_full):
-            t.set_focusable(False)
-            t.add_css_class("text")
-            modes.append(t)
-        self.tg_window.connect("toggled", lambda b: b.get_active() and self.set_sidebar(False))
-        self.tg_full.connect("toggled", lambda b: b.get_active() and self.set_sidebar(True))
-        bar.append(modes)
+        self.btn_mic = _icon_button("audio-input-microphone-symbolic", "Micrófono al grabar (A)")
+        self.btn_mic.connect("clicked", lambda *_: self.toggle_mic())
+        bar.append(self.btn_mic)
+
+        self.btn_side = _icon_button("sidebar-show-symbolic", "Mostrar u ocultar el panel (Tab)")
+        self.btn_side.connect("clicked", lambda *_: self.set_sidebar(not self.sidebar_revealer.get_reveal_child()))
+        bar.append(self.btn_side)
+        self.bar = bar
+        # Buttons hidden when the window is very small (see _on_tick).
+        self._optional = [self.btn_vflip, self.btn_rotate, self.btn_timer, self.btn_float]
         return bar
 
     def _build_sidebar(self) -> Gtk.Widget:
@@ -289,7 +289,7 @@ class MainWindow(Adw.ApplicationWindow):
         name = Gdk.keyval_name(keyval) or ""
         actions = {
             "space": self.shoot, "m": self.toggle_mirror, "v": self.toggle_vflip, "r": self.rotate,
-            "t": self.cycle_timer, "f": self.toggle_fullscreen, "w": self.toggle_floating,
+            "t": self.cycle_timer, "f": self.toggle_fullscreen, "w": self.toggle_floating, "a": self.toggle_mic,
             "Tab": lambda: self.set_sidebar(not self.sidebar_revealer.get_reveal_child()),
             "Escape": self._escape,
         }
@@ -326,7 +326,11 @@ class MainWindow(Adw.ApplicationWindow):
         c = self.cfg
         for btn, on in ((self.btn_mirror, c.mirror), (self.btn_vflip, c.vflip), (self.btn_rotate, c.rotation != 0)):
             btn.add_css_class("on") if on else btn.remove_css_class("on")
+        self.btn_mic.set_icon_name("audio-input-microphone-symbolic" if c.record_audio
+                                   else "audio-input-microphone-muted-symbolic")
+        self.btn_mic.add_css_class("on") if c.record_audio else self.btn_mic.remove_css_class("on")
         self.timer_label.set_label(f"{c.timer}s" if c.timer else "")
+        self.timer_label.set_visible(bool(c.timer))    # an empty label would push the icon off-center
         self.btn_timer.add_css_class("on") if c.timer else self.btn_timer.remove_css_class("on")
         video = c.action == "video"
         (self.tg_video if video else self.tg_photo).set_active(True)
@@ -366,6 +370,12 @@ class MainWindow(Adw.ApplicationWindow):
         self._refresh_bar()
         self.notify_text(f"Temporizador {self.cfg.timer} s" if self.cfg.timer else "Sin temporizador")
 
+    def toggle_mic(self) -> None:
+        self.cfg.record_audio = not self.cfg.record_audio
+        self.cfg.save()
+        self._sync_rows()
+        self.notify_text("Micrófono " + ("activado" if self.cfg.record_audio else "silenciado") + " al grabar")
+
     def set_action(self, action: str) -> None:
         if self.camera.recording:
             self._refresh_bar()
@@ -379,7 +389,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def set_sidebar(self, show: bool, remember: bool = True) -> None:
         self.sidebar_revealer.set_reveal_child(show)
-        (self.tg_full if show else self.tg_window).set_active(True)
+        self.btn_side.add_css_class("on") if show else self.btn_side.remove_css_class("on")
         if remember:
             self.cfg.last_mode = "full" if show else "window"
             self.cfg.save()
@@ -471,6 +481,7 @@ class MainWindow(Adw.ApplicationWindow):
                 scale.set_digits(0)
                 scale.set_sensitive(not ctl.inactive)
                 scale.connect("value-changed", self._on_ctl_scale, ctl.name)
+                self._protect_from_scroll(scale)
                 reset = Gtk.Button(icon_name="edit-undo-symbolic", valign=Gtk.Align.CENTER,
                                    tooltip_text="Valor por defecto")
                 reset.add_css_class("flat")
@@ -480,6 +491,26 @@ class MainWindow(Adw.ApplicationWindow):
                 row._scale = scale          # keep a handle to refresh sensitivity later
             self.adjust_group.add(row)
             self._controls_widgets[ctl.name] = row
+
+    def _protect_from_scroll(self, scale: Gtk.Scale) -> None:
+        """A slider must only move when you click and drag it, never from mouse-wheel scrolling.
+
+        By default GTK lets a Scale eat the wheel, so scrolling the sidebar changes whatever
+        slider happens to be under the pointer. We catch the wheel first (CAPTURE phase),
+        scroll the sidebar ourselves, and stop the event so the slider never sees it.
+        """
+        ctl = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
+        ctl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+
+        def on_scroll(_c, _dx, dy):
+            sw = scale.get_ancestor(Gtk.ScrolledWindow)
+            if sw is not None:
+                adj = sw.get_vadjustment()
+                adj.set_value(adj.get_value() + dy * 48)
+            return True
+
+        ctl.connect("scroll", on_scroll)
+        scale.add_controller(ctl)
 
     def _on_ctl_scale(self, scale: Gtk.Scale, name: str) -> None:
         v4l.set_control(self.cfg.device, name, int(scale.get_value()))
@@ -700,6 +731,21 @@ class MainWindow(Adw.ApplicationWindow):
         btn.set_child(pic)
         btn.connect("clicked", lambda *_: Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(cap.path).get_uri(), None))
         return btn
+
+    def _on_tick(self, widget, _clock) -> bool:
+        """Pick a size step from the width of the picture area (responsive controls)."""
+        w = widget.get_width()
+        step = "tiny" if w < 430 else "compact" if w < 720 else ""
+        if step != self._size_class:
+            for name in ("compact", "tiny"):
+                self.remove_css_class(name)
+            if step:
+                self.add_css_class(step)
+            self._size_class = step
+            for b in self._optional:
+                if b is not self.btn_float or os.environ.get("NIRI_SOCKET"):
+                    b.set_visible(step != "tiny")
+        return True      # keep the callback alive
 
     # ============================================================== overlay visibility
     def _show_controls(self) -> None:

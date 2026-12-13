@@ -45,45 +45,59 @@ _CSS = Template("""
 window.rosscam { background: $bg; color: $fg; font-family: "Inter", system-ui, sans-serif; }
 .stage { background: $bg; }
 
-/* Floating control bar: translucent, rounded, only visible on mouse movement. */
+/* Floating control bar: translucent, rounded, only visible on mouse movement.
+   Sizes come in three steps (normal / compact / tiny) chosen by the window width, see
+   window.py (_on_tick). Buttons are circles slightly bigger than their icon (icon + 16px). */
 .bar {
   background: alpha($bg, 0.62);
   border-radius: ${lg}px;
-  padding: 8px 14px;
+  padding: 6px 12px;
   border: 1px solid alpha($fg, 0.08);
 }
-.bar button, .chip {
+.bar button {
   background: transparent; color: $fg; box-shadow: none; border: none;
-  min-width: 44px; min-height: 44px; border-radius: 999px; padding: 0 10px;
+  min-width: 36px; min-height: 36px; padding: 0; border-radius: 999px;
   transition: background 120ms, color 120ms;
 }
-/* Icons: GTK's default is 16px, too small for a big window. */
-.bar button image, .bar togglebutton image { -gtk-icon-size: 22px; }
 .bar button:hover { background: alpha($fg, 0.12); }
 .bar button.on { color: $accent; background: alpha($accent, 0.16); }
-.bar .timer-label { font-size: 15px; font-family: "Chakra Petch", "JetBrains Mono", monospace; font-weight: 600; }
+.bar button image, .bar togglebutton image { -gtk-icon-size: 20px; }
+.bar .timer-label { font-size: 13px; font-family: "Chakra Petch", "JetBrains Mono", monospace; font-weight: 600; }
 .bar .seg { background: alpha($fg, 0.06); border-radius: 999px; padding: 2px; }
-.bar .seg button { min-width: 40px; min-height: 36px; font-size: 13px; }
-.bar .seg button.text { padding: 0 14px; }
+.bar .seg button { min-width: 32px; min-height: 32px; }
 .bar .seg button:checked { background: $accent; color: $accent_ink; }
 
 /* Shutter: lima ring; red square while recording. */
 .bar button.shutter {
-  min-width: 64px; min-height: 64px; padding: 0; border-radius: 999px;
+  min-width: 56px; min-height: 56px; padding: 0; border-radius: 999px;
   background: $accent;
-  border: 4px solid $fg;
-  box-shadow: inset 0 0 0 5px $bg;
+  border: 3px solid $fg;
+  box-shadow: inset 0 0 0 4px $bg;
   transition: all 140ms;
 }
 .bar button.shutter:hover { background: shade($accent, 1.08); }
 .bar button.shutter.video { background: $danger; }
-.bar button.shutter.rec { border-radius: 18px; box-shadow: inset 0 0 0 13px $bg; }
+.bar button.shutter.rec { border-radius: 16px; box-shadow: inset 0 0 0 12px $bg; }
+
+window.rosscam.compact .bar { padding: 4px 8px; }
+window.rosscam.compact .bar button { min-width: 32px; min-height: 32px; }
+window.rosscam.compact .bar button image { -gtk-icon-size: 18px; }
+window.rosscam.compact .bar .seg button { min-width: 28px; min-height: 28px; }
+window.rosscam.compact .bar button.shutter { min-width: 46px; min-height: 46px; }
+window.rosscam.compact .countdown { font-size: 110px; }
+window.rosscam.tiny .bar { padding: 3px 6px; }
+window.rosscam.tiny .bar button { min-width: 28px; min-height: 28px; }
+window.rosscam.tiny .bar button image { -gtk-icon-size: 16px; }
+window.rosscam.tiny .bar .seg button { min-width: 24px; min-height: 24px; }
+window.rosscam.tiny .bar button.shutter { min-width: 38px; min-height: 38px; border-width: 2px; }
+window.rosscam.tiny .countdown { font-size: 64px; }
+window.rosscam.tiny .pill { font-size: 11px; padding: 2px 8px; }
 
 .topbtn {
   background: alpha($bg, 0.62); color: $fg; border-radius: 999px;
-  min-width: 44px; min-height: 44px; box-shadow: none; border: none; padding: 0;
+  min-width: 36px; min-height: 36px; box-shadow: none; border: none; padding: 0;
 }
-.topbtn image { -gtk-icon-size: 22px; }
+.topbtn image { -gtk-icon-size: 18px; }
 .topbtn:hover { background: alpha($bg, 0.85); }
 .pill {
   background: alpha($bg, 0.62); border-radius: 999px; padding: 4px 12px;
