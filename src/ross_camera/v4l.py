@@ -27,6 +27,7 @@ LABELS = {
     "focus_absolute": "Enfoque",
     "focus_automatic_continuous": "Enfoque automático",
     "exposure_time_absolute": "Exposición",
+    "exposure_dynamic_framerate": "Bajar FPS con poca luz",
 }
 # Order in which they appear in the sidebar (unknown ones are skipped on purpose).
 ORDER = list(LABELS)

@@ -161,7 +161,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.btn_mirror.connect("clicked", lambda *_: self.toggle_mirror())
         self.btn_vflip = _icon_button("object-flip-vertical-symbolic", "Voltear vertical (V)")
         self.btn_vflip.connect("clicked", lambda *_: self.toggle_vflip())
-        self.btn_rotate = _icon_button("object-rotate-right-symbolic", "Girar 90° (R)")
+        self.btn_rotate = _icon_button("view-refresh-symbolic", "Girar 90° (R)")
         self.btn_rotate.connect("clicked", lambda *_: self.rotate())
         for b in (self.btn_mirror, self.btn_vflip, self.btn_rotate):
             bar.append(b)
@@ -212,6 +212,14 @@ class MainWindow(Adw.ApplicationWindow):
         self.btn_side.connect("clicked", lambda *_: self.set_sidebar(not self.sidebar_revealer.get_reveal_child()))
         bar.append(self.btn_side)
         self.bar = bar
+        # Without this every button stretches to the height of the tall shutter and the
+        # "on" highlight turns into a vertical capsule instead of a circle.
+        child = bar.get_first_child()
+        while child is not None:
+            if isinstance(child, (Gtk.Button, Gtk.Box)):
+                child.set_valign(Gtk.Align.CENTER)
+                child.set_halign(Gtk.Align.CENTER)
+            child = child.get_next_sibling()
         # Buttons hidden when the window is very small (see _on_tick).
         self._optional = [self.btn_vflip, self.btn_rotate, self.btn_timer, self.btn_float]
         return bar
@@ -455,6 +463,10 @@ class MainWindow(Adw.ApplicationWindow):
             return
         c, res = self.cfg, self._current_res()
         self.message.set_visible(False)
+        if c.keep_fps:
+            # Many webcams lengthen the exposure in dim light and silently fall to ~10 fps
+            # ("exposure_dynamic_framerate"). Measured here: 10 fps on, 27.7 fps off.
+            v4l.set_control(c.device, "exposure_dynamic_framerate", 0)
         self.camera.start(c.device, res.width, res.height, c.fps, res.fmt)
         self.info.set_label(f"{res.width}×{res.height} · {c.fps} fps")
         c.save()
@@ -473,13 +485,16 @@ class MainWindow(Adw.ApplicationWindow):
                 row = Adw.ActionRow(title=ctl.label)
                 scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, ctl.minimum, ctl.maximum, ctl.step)
                 scale.set_value(ctl.value)
-                scale.set_hexpand(True)
-                scale.set_size_request(170, -1)
+                scale.set_size_request(104, -1)      # same width for all sliders so they line up
+                scale.set_hexpand(False)
                 scale.set_valign(Gtk.Align.CENTER)
-                scale.set_draw_value(True)
-                scale.set_value_pos(Gtk.PositionType.RIGHT)
-                scale.set_digits(0)
+                scale.set_draw_value(False)
                 scale.set_sensitive(not ctl.inactive)
+                # A separate fixed-width label (not draw_value) keeps the columns aligned.
+                value = Gtk.Label(label=str(ctl.value), width_chars=3, xalign=1.0)
+                value.add_css_class("dim-label")
+                value.add_css_class("numeric")
+                scale.connect("value-changed", lambda sc, lb=value: lb.set_label(str(int(sc.get_value()))))
                 scale.connect("value-changed", self._on_ctl_scale, ctl.name)
                 self._protect_from_scroll(scale)
                 reset = Gtk.Button(icon_name="edit-undo-symbolic", valign=Gtk.Align.CENTER,
@@ -487,6 +502,7 @@ class MainWindow(Adw.ApplicationWindow):
                 reset.add_css_class("flat")
                 reset.connect("clicked", lambda _b, s=scale, d=ctl.default: s.set_value(d))
                 row.add_suffix(scale)
+                row.add_suffix(value)
                 row.add_suffix(reset)
                 row._scale = scale          # keep a handle to refresh sensitivity later
             self.adjust_group.add(row)
@@ -519,6 +535,9 @@ class MainWindow(Adw.ApplicationWindow):
         if self._populating:
             return
         v4l.set_control(self.cfg.device, name, int(row.get_active()))
+        if name == "exposure_dynamic_framerate":
+            self.cfg.keep_fps = not row.get_active()      # remember the choice
+            self.cfg.save()
         # Switching "automatic" on/off enables or disables its manual slider.
         GLib.timeout_add(150, self._refresh_adjustments)
 
@@ -754,7 +773,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.set_cursor(None)
         if self._hide_id:
             GLib.source_remove(self._hide_id)
-        self._hide_id = GLib.timeout_add(HIDE_AFTER_MS, self._hide_controls)
+        if not os.environ.get("ROSS_CAMERA_KEEP_CONTROLS"):    # the variable is for screenshots/tests
+            self._hide_id = GLib.timeout_add(HIDE_AFTER_MS, self._hide_controls)
 
     def _hide_controls(self) -> bool:
         self._hide_id = 0

@@ -38,6 +38,7 @@ class Config:
     width: int = 1280
     height: int = 720
     fps: int = 30
+    keep_fps: bool = True         # stop the camera from dropping to ~10 fps in dim light
 
     # --- output ---------------------------------------------------------------------
     record_audio: bool = True
