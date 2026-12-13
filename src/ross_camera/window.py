@@ -75,10 +75,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     # ================================================================== UI construction
     def _build_ui(self) -> None:
-        self.toasts = Adw.ToastOverlay()
-        self.set_content(self.toasts)
         root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.toasts.set_child(root)
+        self.set_content(root)
 
         # hexpand=False on purpose: a hidden Revealer inherits "expand" from the preferences page
         # inside it, and GTK then gives it half of the free width even when it is collapsed.
@@ -126,6 +124,16 @@ class MainWindow(Adw.ApplicationWindow):
         self.top.set_child(top_box)
         self.overlay.add_overlay(self.top)
 
+        # Notices (replace Adw toasts, which can only sit at the bottom and cover the buttons).
+        self.toast_rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
+                                      halign=Gtk.Align.CENTER, valign=Gtk.Align.START,
+                                      margin_top=60, can_target=False)
+        self.toast_label = Gtk.Label(wrap=True, max_width_chars=56, justify=Gtk.Justification.CENTER)
+        self.toast_label.add_css_class("toast")
+        self.toast_rev.set_child(self.toast_label)
+        self._toast_id = 0
+        self.overlay.add_overlay(self.toast_rev)
+
         # REC pill: always visible while recording.
         self.rec_pill = Gtk.Label(label="● REC 00:00", halign=Gtk.Align.CENTER, valign=Gtk.Align.START,
                                   margin_top=14, can_target=False, visible=False)
@@ -171,7 +179,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.btn_timer = Gtk.Button(tooltip_text="Temporizador (T)")
         self.btn_timer.set_focusable(False)
         timer_box = Gtk.Box(spacing=4)
-        timer_box.append(Gtk.Image(icon_name="alarm-symbolic"))
+        timer_box.append(Gtk.Image(icon_name="ross-timer-symbolic"))
         self.timer_label = Gtk.Label(label="")
         self.timer_label.add_css_class("timer-label")
         timer_box.append(self.timer_label)
@@ -204,7 +212,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.btn_float.set_visible(bool(os.environ.get("NIRI_SOCKET")))   # only meaningful under niri
         bar.append(self.btn_float)
 
-        self.btn_mic = _icon_button("audio-input-microphone-symbolic", "Micrófono al grabar (A)")
+        self.btn_mic = _icon_button("ross-mic-symbolic", "Micrófono al grabar (A)")
         self.btn_mic.connect("clicked", lambda *_: self.toggle_mic())
         bar.append(self.btn_mic)
 
@@ -295,6 +303,11 @@ class MainWindow(Adw.ApplicationWindow):
         if state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK):
             return False
         name = Gdk.keyval_name(keyval) or ""
+        if isinstance(self.get_focus(), Gtk.Editable):     # typing a value: shortcuts must not fire
+            if name == "Escape":
+                self.set_focus(None)
+                return True
+            return False
         actions = {
             "space": self.shoot, "m": self.toggle_mirror, "v": self.toggle_vflip, "r": self.rotate,
             "t": self.cycle_timer, "f": self.toggle_fullscreen, "w": self.toggle_floating, "a": self.toggle_mic,
@@ -334,8 +347,7 @@ class MainWindow(Adw.ApplicationWindow):
         c = self.cfg
         for btn, on in ((self.btn_mirror, c.mirror), (self.btn_vflip, c.vflip), (self.btn_rotate, c.rotation != 0)):
             btn.add_css_class("on") if on else btn.remove_css_class("on")
-        self.btn_mic.set_icon_name("audio-input-microphone-symbolic" if c.record_audio
-                                   else "audio-input-microphone-muted-symbolic")
+        self.btn_mic.set_icon_name("ross-mic-symbolic" if c.record_audio else "ross-mic-off-symbolic")
         self.btn_mic.add_css_class("on") if c.record_audio else self.btn_mic.remove_css_class("on")
         self.timer_label.set_label(f"{c.timer}s" if c.timer else "")
         self.timer_label.set_visible(bool(c.timer))    # an empty label would push the icon off-center
@@ -490,19 +502,45 @@ class MainWindow(Adw.ApplicationWindow):
                 scale.set_valign(Gtk.Align.CENTER)
                 scale.set_draw_value(False)
                 scale.set_sensitive(not ctl.inactive)
-                # A separate fixed-width label (not draw_value) keeps the columns aligned.
-                value = Gtk.Label(label=str(ctl.value), width_chars=3, xalign=1.0)
-                value.add_css_class("dim-label")
-                value.add_css_class("numeric")
-                scale.connect("value-changed", lambda sc, lb=value: lb.set_label(str(int(sc.get_value()))))
+                # Editable value: type a number, press Enter (or click away). It is clamped to the
+                # control's own range and snapped to its step, so no out-of-range value gets through.
+                entry = Gtk.Entry(width_chars=4, max_width_chars=4, xalign=1.0, valign=Gtk.Align.CENTER,
+                                  input_purpose=Gtk.InputPurpose.NUMBER, sensitive=not ctl.inactive)
+                entry.add_css_class("value-entry")
+                entry.set_text(str(ctl.value))
+                editing = {"on": False}
+                scale.connect("value-changed", lambda sc, e=entry, ed=editing:
+                              e.set_text(str(int(sc.get_value()))) if not ed["on"] else None)
                 scale.connect("value-changed", self._on_ctl_scale, ctl.name)
                 self._protect_from_scroll(scale)
+
+                def commit(*_a, e=entry, sc=scale, c=ctl):
+                    try:
+                        v = int(e.get_text().strip())
+                    except ValueError:
+                        e.set_text(str(int(sc.get_value())))      # not a number: put the old one back
+                        return
+                    v = max(c.minimum, min(c.maximum, v))
+                    v = min(c.maximum, c.minimum + round((v - c.minimum) / c.step) * c.step)
+                    sc.set_value(v)
+                    e.set_text(str(int(sc.get_value())))
+
+                def on_activate(*_a):
+                    commit()
+                    self.set_focus(None)
+
+                entry.connect("activate", on_activate)
+                focus = Gtk.EventControllerFocus()
+                focus.connect("enter", lambda *_a, ed=editing: ed.update(on=True))
+                focus.connect("leave", lambda *_a, ed=editing: (ed.update(on=False), commit())[1])
+                entry.add_controller(focus)
                 reset = Gtk.Button(icon_name="edit-undo-symbolic", valign=Gtk.Align.CENTER,
                                    tooltip_text="Valor por defecto")
                 reset.add_css_class("flat")
                 reset.connect("clicked", lambda _b, s=scale, d=ctl.default: s.set_value(d))
                 row.add_suffix(scale)
-                row.add_suffix(value)
+                row.add_suffix(entry)
+                row._entry = entry
                 row.add_suffix(reset)
                 row._scale = scale          # keep a handle to refresh sensitivity later
             self.adjust_group.add(row)
@@ -550,6 +588,7 @@ class MainWindow(Adw.ApplicationWindow):
             row = self._controls_widgets.get(ctl.name)
             if row is not None and hasattr(row, "_scale"):
                 row._scale.set_sensitive(not ctl.inactive)
+                row._entry.set_sensitive(not ctl.inactive)
         return False
 
     # ===================================================================== row handlers
@@ -787,7 +826,16 @@ class MainWindow(Adw.ApplicationWindow):
         return False
 
     def notify_text(self, text: str, timeout: int = 2) -> None:
-        self.toasts.add_toast(Adw.Toast(title=text, timeout=timeout))
+        self.toast_label.set_label(text)
+        self.toast_rev.set_reveal_child(True)
+        if self._toast_id:
+            GLib.source_remove(self._toast_id)
+        self._toast_id = GLib.timeout_add_seconds(max(1, timeout), self._hide_toast)
+
+    def _hide_toast(self) -> bool:
+        self._toast_id = 0
+        self.toast_rev.set_reveal_child(False)
+        return False
 
     def _on_close(self, *_) -> bool:
         self._cancel_countdown()

@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from pathlib import Path
 
 import gi
 
@@ -47,6 +48,9 @@ class CameraApp(Adw.Application):
     def do_startup(self):
         Adw.Application.do_startup(self)
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        # Our own symbolic icons (mic, timer): drawn centered, unlike the ones in the system theme.
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(
+            str(Path(__file__).parent / "icons"))
         css = Gtk.CssProvider()
         css.load_from_string(build_css())
         Gtk.StyleContext.add_provider_for_display(

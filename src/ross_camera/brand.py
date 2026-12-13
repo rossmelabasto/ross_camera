@@ -84,7 +84,16 @@ window.rosscam.compact .bar button { min-width: 32px; min-height: 32px; }
 window.rosscam.compact .bar button image { -gtk-icon-size: 18px; }
 window.rosscam.compact .bar .seg button { min-width: 28px; min-height: 28px; }
 window.rosscam.compact .bar button.shutter { min-width: 46px; min-height: 46px; }
-window.rosscam.compact .countdown { font-size: 110px; }
+window.rosscam.compact .toast {
+  background: alpha($bg_2, 0.94); color: $fg; border-radius: ${md}px; padding: 8px 16px;
+  border: 1px solid alpha($fg, 0.10); font-size: 14px;
+}
+.sidebar entry.value-entry {
+  min-height: 0; min-width: 0; padding: 4px 6px; border-radius: ${sm}px;
+  background: alpha($fg, 0.06); box-shadow: none;
+}
+.sidebar entry.value-entry:focus-within { background: alpha($accent, 0.14); }
+.countdown { font-size: 110px; }
 window.rosscam.tiny .bar { padding: 3px 6px; }
 window.rosscam.tiny .bar button { min-width: 28px; min-height: 28px; }
 window.rosscam.tiny .bar button image { -gtk-icon-size: 16px; }
