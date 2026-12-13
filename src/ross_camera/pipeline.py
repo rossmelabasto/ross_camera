@@ -1,6 +1,6 @@
 """GStreamer pipeline: one camera, several consumers.
 
-                         ┌─ queue ─ videoflip(preview) ─ gtk4paintablesink   (what you see)
+                         ┌─ queue ─ gtk4paintablesink   (what you see; mirrored by GTK, see picture.py)
   v4l2src ─ decode ─ tee ┼─ queue ─ videoflip(save) ─ appsink                (photo: last frame)
                          ├─ queue ─ videoflip(save) ─ v4l2sink               (virtual camera, optional)
                          └─ queue ─ videoflip(save) ─ x264 ─ mp4mux ─ file   (recording, optional)
@@ -9,9 +9,9 @@ The camera can only be opened once, so everything hangs off a ``tee``. The last 
 branches are *dynamic*: they are added to / removed from the running pipeline when you
 press record or switch the virtual camera on, without interrupting the preview.
 
-Two videoflip "directions" exist on purpose: the preview one (mirrored, like a mirror) and
-the "save" one (by default NOT mirrored, which is how other people see you in a photo or a
-video call).
+The preview is NOT flipped here: picture.py mirrors it on the GPU, because changing videoflip
+while playing makes the preview glitch. Only the "save" orientation (by default NOT mirrored,
+which is how other people see you in a photo or a video call) lives in the pipeline.
 """
 
 from __future__ import annotations
@@ -105,7 +105,7 @@ class Camera(GObject.Object):
                 else "gtk4paintablesink name=psink")
         desc = (
             f"v4l2src device={device} ! {caps} ! videoconvert ! tee name=t "
-            f"t. ! queue max-size-buffers=3 leaky=downstream ! videoflip name=pflip ! videoconvert ! {sink} "
+            f"t. ! queue max-size-buffers=3 leaky=downstream ! videoconvert ! {sink} "
             "t. ! queue max-size-buffers=1 leaky=downstream ! videoflip name=sflip ! videoconvert ! "
             "video/x-raw,format=RGB ! appsink name=photo max-buffers=1 drop=true sync=false"
         )
@@ -116,7 +116,6 @@ class Camera(GObject.Object):
             self.emit("error", f"No se pudo crear el pipeline: {e.message}")
             return
         self.tee = self.pipeline.get_by_name("t")
-        _set_direction(self.pipeline.get_by_name("pflip"), self.preview_t)
         _set_direction(self.pipeline.get_by_name("sflip"), self.save_t)
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
@@ -150,10 +149,10 @@ class Camera(GObject.Object):
 
     # ---- orientation ----------------------------------------------------------------
     def set_transforms(self, preview: Transform, save: Transform) -> None:
+        changed = save != self.save_t
         self.preview_t, self.save_t = preview, save
-        if self.pipeline is None:
-            return
-        _set_direction(self.pipeline.get_by_name("pflip"), preview)
+        if self.pipeline is None or not changed:
+            return      # the preview is drawn by picture.py; nothing to do in the pipeline
         _set_direction(self.pipeline.get_by_name("sflip"), save)
         if self._virt:
             _set_direction(self._virt[0].get_by_name("vflip"), save)

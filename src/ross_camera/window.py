@@ -22,6 +22,7 @@ from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
 from . import store, v4l
 from .config import CACHE_DIR, Config
+from .picture import MirrorPicture
 from .pipeline import Camera, Transform
 
 log = logging.getLogger("ross_camera")
@@ -89,8 +90,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.overlay.add_css_class("stage")
         handle.set_child(self.overlay)
 
-        self.picture = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, can_shrink=True,
-                                   hexpand=True, vexpand=True)
+        self.picture = MirrorPicture()
         self.overlay.set_child(self.picture)
 
         self.flash = Gtk.Box(can_target=False)
@@ -314,6 +314,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _apply_transforms(self) -> None:
         c = self.cfg
+        self.picture.set_transform(Transform(c.mirror, c.vflip, c.rotation))   # instant, GPU
         self.camera.set_transforms(
             Transform(c.mirror, c.vflip, c.rotation),
             Transform(c.mirror and c.save_mirrored, c.vflip, c.rotation))
