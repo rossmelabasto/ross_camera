@@ -8,7 +8,10 @@ Tab switches between them. The mode you used last is remembered (or a fixed defa
 
 from __future__ import annotations
 
+import json
 import logging
+import os
+import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
@@ -193,9 +196,24 @@ class MainWindow(Adw.ApplicationWindow):
 
         bar.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, margin_top=10, margin_bottom=10))
 
-        self.btn_side = _icon_button("sidebar-show-symbolic", "Modo completo (Tab)")
-        self.btn_side.connect("clicked", lambda *_: self.set_sidebar(not self.sidebar_revealer.get_reveal_child()))
-        bar.append(self.btn_side)
+        self.btn_float = _icon_button("view-restore-symbolic", "Flotante / en mosaico (W)")
+        self.btn_float.connect("clicked", lambda *_: self.toggle_floating())
+        self.btn_float.set_visible(bool(os.environ.get("NIRI_SOCKET")))   # only meaningful under niri
+        bar.append(self.btn_float)
+
+        # Labelled on purpose: a lone sidebar icon was not obvious as "switch mode".
+        modes = Gtk.Box(valign=Gtk.Align.CENTER)
+        modes.add_css_class("seg")
+        self.tg_window = Gtk.ToggleButton(label="Ventana", tooltip_text="Solo la imagen (Tab)")
+        self.tg_full = Gtk.ToggleButton(label="Completo", tooltip_text="Con panel lateral (Tab)",
+                                        group=self.tg_window)
+        for t in (self.tg_window, self.tg_full):
+            t.set_focusable(False)
+            t.add_css_class("text")
+            modes.append(t)
+        self.tg_window.connect("toggled", lambda b: b.get_active() and self.set_sidebar(False))
+        self.tg_full.connect("toggled", lambda b: b.get_active() and self.set_sidebar(True))
+        bar.append(modes)
         return bar
 
     def _build_sidebar(self) -> Gtk.Widget:
@@ -271,7 +289,7 @@ class MainWindow(Adw.ApplicationWindow):
         name = Gdk.keyval_name(keyval) or ""
         actions = {
             "space": self.shoot, "m": self.toggle_mirror, "v": self.toggle_vflip, "r": self.rotate,
-            "t": self.cycle_timer, "f": self.toggle_fullscreen,
+            "t": self.cycle_timer, "f": self.toggle_fullscreen, "w": self.toggle_floating,
             "Tab": lambda: self.set_sidebar(not self.sidebar_revealer.get_reveal_child()),
             "Escape": self._escape,
         }
@@ -361,13 +379,22 @@ class MainWindow(Adw.ApplicationWindow):
 
     def set_sidebar(self, show: bool, remember: bool = True) -> None:
         self.sidebar_revealer.set_reveal_child(show)
-        if show:
-            self.btn_side.add_css_class("on")
-        else:
-            self.btn_side.remove_css_class("on")
+        (self.tg_full if show else self.tg_window).set_active(True)
         if remember:
             self.cfg.last_mode = "full" if show else "window"
             self.cfg.save()
+
+    def toggle_floating(self) -> None:
+        """Ask niri to float/tile THIS window. (A Wayland app cannot do it by itself.)"""
+        try:
+            wins = json.loads(subprocess.run(["niri", "msg", "--json", "windows"], capture_output=True,
+                                             text=True, timeout=3).stdout)
+            me = next(w for w in wins if w["pid"] == os.getpid() or w["app_id"] == "com.rossmel.camera")
+            subprocess.run(["niri", "msg", "action", "toggle-window-floating", "--id", str(me["id"])],
+                           capture_output=True, timeout=3)
+            self.notify_text("En mosaico" if me["is_floating"] else "Flotante")
+        except (OSError, subprocess.SubprocessError, StopIteration, ValueError, KeyError):
+            self.notify_text("No pude cambiar a flotante (¿no estás en niri?)")
 
     # ===================================================================== camera start
     def _start_camera(self) -> bool:
@@ -437,9 +464,11 @@ class MainWindow(Adw.ApplicationWindow):
                 scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, ctl.minimum, ctl.maximum, ctl.step)
                 scale.set_value(ctl.value)
                 scale.set_hexpand(True)
-                scale.set_size_request(150, -1)
+                scale.set_size_request(170, -1)
                 scale.set_valign(Gtk.Align.CENTER)
-                scale.set_draw_value(False)
+                scale.set_draw_value(True)
+                scale.set_value_pos(Gtk.PositionType.RIGHT)
+                scale.set_digits(0)
                 scale.set_sensitive(not ctl.inactive)
                 scale.connect("value-changed", self._on_ctl_scale, ctl.name)
                 reset = Gtk.Button(icon_name="edit-undo-symbolic", valign=Gtk.Align.CENTER,
