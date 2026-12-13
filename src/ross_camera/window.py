@@ -77,8 +77,11 @@ class MainWindow(Adw.ApplicationWindow):
         root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.toasts.set_child(root)
 
+        # hexpand=False on purpose: a hidden Revealer inherits "expand" from the preferences page
+        # inside it, and GTK then gives it half of the free width even when it is collapsed.
         self.sidebar_revealer = Gtk.Revealer(
-            transition_type=Gtk.RevealerTransitionType.SLIDE_RIGHT, transition_duration=180)
+            transition_type=Gtk.RevealerTransitionType.SLIDE_RIGHT, transition_duration=180,
+            hexpand=False)
         self.sidebar_revealer.set_child(self._build_sidebar())
         root.append(self.sidebar_revealer)
 
@@ -196,7 +199,7 @@ class MainWindow(Adw.ApplicationWindow):
         return bar
 
     def _build_sidebar(self) -> Gtk.Widget:
-        page = Adw.PreferencesPage()
+        page = Adw.PreferencesPage(hexpand=False)
         page.set_size_request(340, -1)
         page.add_css_class("sidebar")
 
