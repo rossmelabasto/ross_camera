@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lanzador de desarrollo: usa el Python del sistema (donde vive PyGObject) y el código de este repo.
+here="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+PYTHONPATH="$here/src${PYTHONPATH:+:$PYTHONPATH}" exec /usr/bin/python3 -m ross_camera "$@"

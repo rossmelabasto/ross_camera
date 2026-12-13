@@ -1,0 +1,19 @@
+[project]
+name = "ross-camera"
+version = "0.1.0"
+description = "Cámara propia para rOS: espejo, foto con temporizador, video con micrófono y cámara virtual"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+# PyGObject (GTK4, libadwaita, GStreamer) viene del sistema, no de pip:
+#   pacman -S python-gobject gtk4 libadwaita gst-plugins-good gst-plugins-bad gst-plugin-gtk4 gst-plugin-pipewire v4l-utils
+
+[project.scripts]
+ross-camera = "ross_camera.app:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
