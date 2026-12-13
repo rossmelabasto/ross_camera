@@ -8,6 +8,7 @@ instead of starting a second one that would fight for the camera.
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 
 import gi
@@ -94,4 +95,5 @@ class CameraApp(Adw.Application):
 
 
 def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
     return CameraApp().run(sys.argv)

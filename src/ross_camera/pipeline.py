@@ -23,9 +23,8 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gst", "1.0")
-gi.require_version("GstVideo", "1.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import GLib, GObject, Gst, GstVideo, GdkPixbuf  # noqa: E402
+from gi.repository import GLib, GObject, Gst, GdkPixbuf  # noqa: E402
 
 Gst.init(None)
 
@@ -170,9 +169,10 @@ class Camera(GObject.Object):
         sample = sink.emit("try-pull-sample", Gst.SECOND)
         if sample is None:
             return False
-        caps = sample.get_caps()
-        info = GstVideo.VideoInfo()
-        info.from_caps(caps)
+        # Width and height come from the caps. (GstVideo.VideoInfo from PyGObject corrupts
+        # memory when built empty, so we avoid it and derive the row stride from the size.)
+        st = sample.get_caps().get_structure(0)
+        width, height = st.get_value("width"), st.get_value("height")
         buf = sample.get_buffer()
         ok, mapinfo = buf.map(Gst.MapFlags.READ)
         if not ok:
@@ -181,8 +181,9 @@ class Camera(GObject.Object):
             data = GLib.Bytes.new(bytes(mapinfo.data))
         finally:
             buf.unmap(mapinfo)
+        stride = data.get_size() // height      # RGB rows are padded to a multiple of 4 bytes
         pix = GdkPixbuf.Pixbuf.new_from_bytes(
-            data, GdkPixbuf.Colorspace.RGB, False, 8, info.width, info.height, info.stride[0]
+            data, GdkPixbuf.Colorspace.RGB, False, 8, width, height, stride
         )
         path.parent.mkdir(parents=True, exist_ok=True)
         pix.savev(str(path), "jpeg", ["quality"], ["95"])

@@ -8,6 +8,7 @@ Tab switches between them. The mode you used last is remembered (or a fixed defa
 
 from __future__ import annotations
 
+import logging
 import time
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from . import store, v4l
 from .config import CACHE_DIR, Config
 from .pipeline import Camera, Transform
 
+log = logging.getLogger("ross_camera")
 HIDE_AFTER_MS = 2000
 TIMERS = [0, 3, 5, 10]
 ROTATIONS = [0, 90, 180, 270]
@@ -132,6 +134,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.bar_revealer.set_child(self._build_bar())
         self.overlay.add_overlay(self.bar_revealer)
         self._show_controls()
+
+        # Everything exists now: fill the widgets from the saved config.
+        self._sync_rows()
+        self._fill_gallery()
 
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", lambda *_: self._show_controls())
@@ -247,8 +253,6 @@ class MainWindow(Adw.ApplicationWindow):
         g.add(self.gallery)
         page.add(g)
 
-        self._sync_rows()
-        self._fill_gallery()
         return page
 
     # ====================================================================== shortcuts
@@ -576,6 +580,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _do_photo(self) -> None:
         path = self.cfg.photos_path / self._stamp("jpg")
+        log.info("foto -> %s (camara activa: %s)", path, self.camera.running)
         self._flash()
         if self.camera.take_photo(path):
             self._added(store.add(path, "photo"))
