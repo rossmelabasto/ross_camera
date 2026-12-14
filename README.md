@@ -58,6 +58,8 @@ ross-camera espejo          activa o desactiva el espejo
 
 Diseño y decisiones: [docs/DISENO.md](docs/DISENO.md). Licencia MIT.
 
+Las capturas usan una foto de dominio público (CC0), "Mountain lake", de Wikimedia Commons, alimentada como cámara de prueba con `ROSS_CAMERA_DEVICE`.
+
 ---
 
 ## English
