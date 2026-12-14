@@ -7,6 +7,7 @@ so the sidebar only shows controls that really exist on this particular camera.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -117,6 +118,10 @@ def list_cameras() -> list[Camera]:
         elif line.strip().startswith("/dev/video"):
             nodes.append(line.strip())
     flush()
+    # Demos and tests: ROSS_CAMERA_DEVICE=/dev/videoN adds a source (e.g. a loopback fed by ffmpeg).
+    extra = os.environ.get("ROSS_CAMERA_DEVICE")
+    if extra:
+        cams.insert(0, Camera("Cámara de prueba", extra))
     return cams
 
 
