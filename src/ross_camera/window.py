@@ -118,9 +118,6 @@ class MainWindow(Adw.ApplicationWindow):
         self.info = Gtk.Label(label="", halign=Gtk.Align.START)
         self.info.add_css_class("pill")
         top_box.set_start_widget(self.info)
-        close_btn = _icon_button("window-close-symbolic", "Cerrar (Esc)", "topbtn")
-        close_btn.connect("clicked", lambda *_: self.close())
-        top_box.set_end_widget(close_btn)
         self.top.set_child(top_box)
         self.overlay.add_overlay(self.top)
 
@@ -167,11 +164,9 @@ class MainWindow(Adw.ApplicationWindow):
 
         self.btn_mirror = _icon_button("object-flip-horizontal-symbolic", "Espejo (M)")
         self.btn_mirror.connect("clicked", lambda *_: self.toggle_mirror())
-        self.btn_vflip = _icon_button("object-flip-vertical-symbolic", "Voltear vertical (V)")
-        self.btn_vflip.connect("clicked", lambda *_: self.toggle_vflip())
         self.btn_rotate = _icon_button("view-refresh-symbolic", "Girar 90° (R)")
         self.btn_rotate.connect("clicked", lambda *_: self.rotate())
-        for b in (self.btn_mirror, self.btn_vflip, self.btn_rotate):
+        for b in (self.btn_mirror, self.btn_rotate):
             bar.append(b)
 
         bar.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, margin_top=10, margin_bottom=10))
@@ -229,7 +224,7 @@ class MainWindow(Adw.ApplicationWindow):
                 child.set_halign(Gtk.Align.CENTER)
             child = child.get_next_sibling()
         # Buttons hidden when the window is very small (see _on_tick).
-        self._optional = [self.btn_vflip, self.btn_rotate, self.btn_timer, self.btn_float]
+        self._optional = [self.btn_rotate, self.btn_timer, self.btn_float]
         return bar
 
     def _build_sidebar(self) -> Gtk.Widget:
@@ -241,14 +236,12 @@ class MainWindow(Adw.ApplicationWindow):
         g = Adw.PreferencesGroup(title="Imagen")
         self.row_mirror = Adw.SwitchRow(title="Espejo", subtitle="Como un espejo de verdad (tecla M)")
         self.row_mirror.connect("notify::active", self._on_row_mirror)
-        self.row_vflip = Adw.SwitchRow(title="Voltear vertical", subtitle="Tecla V")
-        self.row_vflip.connect("notify::active", self._on_row_vflip)
         self.row_rot = Adw.ComboRow(title="Giro", model=Gtk.StringList.new(["0°", "90°", "180°", "270°"]))
         self.row_rot.connect("notify::selected", self._on_row_rot)
         self.row_savemirror = Adw.SwitchRow(title="Guardar con espejo",
                                             subtitle="Apagado: fotos y videos salen como te ven los demás")
         self.row_savemirror.connect("notify::active", self._on_row_savemirror)
-        for r in (self.row_mirror, self.row_vflip, self.row_rot, self.row_savemirror):
+        for r in (self.row_mirror, self.row_rot, self.row_savemirror):
             g.add(r)
         page.add(g)
 
@@ -309,7 +302,7 @@ class MainWindow(Adw.ApplicationWindow):
                 return True
             return False
         actions = {
-            "space": self.shoot, "m": self.toggle_mirror, "v": self.toggle_vflip, "r": self.rotate,
+            "space": self.shoot, "m": self.toggle_mirror, "r": self.rotate,
             "t": self.cycle_timer, "f": self.toggle_fullscreen, "w": self.toggle_floating, "a": self.toggle_mic,
             "Tab": lambda: self.set_sidebar(not self.sidebar_revealer.get_reveal_child()),
             "Escape": self._escape,
@@ -334,7 +327,6 @@ class MainWindow(Adw.ApplicationWindow):
         self._populating = True
         c = self.cfg
         self.row_mirror.set_active(c.mirror)
-        self.row_vflip.set_active(c.vflip)
         self.row_rot.set_selected(ROTATIONS.index(c.rotation) if c.rotation in ROTATIONS else 0)
         self.row_savemirror.set_active(c.save_mirrored)
         self.row_audio.set_active(c.record_audio)
@@ -345,7 +337,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _refresh_bar(self) -> None:
         c = self.cfg
-        for btn, on in ((self.btn_mirror, c.mirror), (self.btn_vflip, c.vflip), (self.btn_rotate, c.rotation != 0)):
+        for btn, on in ((self.btn_mirror, c.mirror), (self.btn_rotate, c.rotation != 0)):
             btn.add_css_class("on") if on else btn.remove_css_class("on")
         self.btn_mic.set_icon_name("ross-mic-symbolic" if c.record_audio else "ross-mic-off-symbolic")
         self.btn_mic.add_css_class("on") if c.record_audio else self.btn_mic.remove_css_class("on")
@@ -359,10 +351,10 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _apply_transforms(self) -> None:
         c = self.cfg
-        self.picture.set_transform(Transform(c.mirror, c.vflip, c.rotation))   # instant, GPU
+        self.picture.set_transform(Transform(c.mirror, False, c.rotation))   # instant, GPU
         self.camera.set_transforms(
-            Transform(c.mirror, c.vflip, c.rotation),
-            Transform(c.mirror and c.save_mirrored, c.vflip, c.rotation))
+            Transform(c.mirror, False, c.rotation),
+            Transform(c.mirror and c.save_mirrored, False, c.rotation))
         self._refresh_bar()
         c.save()
 
@@ -372,11 +364,6 @@ class MainWindow(Adw.ApplicationWindow):
         self._sync_rows()
         self._apply_transforms()
         self.notify_text("Espejo " + ("activado" if self.cfg.mirror else "desactivado"))
-
-    def toggle_vflip(self) -> None:
-        self.cfg.vflip = not self.cfg.vflip
-        self._sync_rows()
-        self._apply_transforms()
 
     def rotate(self) -> None:
         self.cfg.rotation = (self.cfg.rotation + 90) % 360
@@ -595,11 +582,6 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_row_mirror(self, row, _p):
         if not self._populating:
             self.cfg.mirror = row.get_active()
-            self._apply_transforms()
-
-    def _on_row_vflip(self, row, _p):
-        if not self._populating:
-            self.cfg.vflip = row.get_active()
             self._apply_transforms()
 
     def _on_row_rot(self, row, _p):
