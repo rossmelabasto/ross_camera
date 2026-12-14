@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ross_camera
+GenericName=Camera
+Comment=Cámara con espejo, foto, video y cámara virtual
+Comment[en]=Camera with mirror, photo, video and virtual camera
+Exec=ross-camera
+Icon=camera-web
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=camera;webcam;cámara;espejo;mirror;
+StartupWMClass=com.rossmel.camera

@@ -17,3 +17,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# Los iconos propios (micrófono, temporizador) viajan dentro del paquete
+[tool.setuptools.package-data]
+ross_camera = ["icons/**/*.svg"]
