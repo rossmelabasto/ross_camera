@@ -1,6 +1,6 @@
 [project]
 name = "ross-camera"
-version = "0.1.0"
+version = "0.1.1"
 description = "Cámara propia para rOS: espejo, foto con temporizador, video con micrófono y cámara virtual"
 readme = "README.md"
 license = { text = "MIT" }

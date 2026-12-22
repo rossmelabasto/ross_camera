@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.1 (2026-12-21)
+- Ícono propio de la app (lente octogonal de la marca) en lugar del genérico del sistema.
+
 ## 0.1.0 (2026-12-14)
 - Primera versión: vista previa con espejo, voltear y girar; modo ventana y modo completo con barra lateral.
 - Foto con temporizador, video con micrófono (MP4), resolución y FPS a elegir, ajustes de imagen en vivo.
